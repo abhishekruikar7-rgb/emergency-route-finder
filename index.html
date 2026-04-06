@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Live Ambulance Tracking</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        #map { height: 90vh; }
+    </style>
+</head>
+<body>
+
+<h2>🚑 Live Ambulance Routing (Uber Style)</h2>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([21.1458, 79.0882], 13);
+
+// Tile
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+}).addTo(map);
+
+let ambulanceMarker = null;
+let routeLine = null;
+let hospitalMarker = null;
+
+// 🚑 Ambulance icon
+const ambulanceIcon = L.icon({
+    iconUrl: "https://cdn-icons-png.flaticon.com/512/296/296216.png",
+    iconSize: [40, 40]
+});
+
+// 🧠 MAIN FUNCTION
+function updateRoute(lat, lon) {
+
+    fetch(`http://127.0.0.1:8000/smart-route?lat=${lat}&lon=${lon}`)
+    .then(res => res.json())
+    .then(data => {
+
+        if (data.error) {
+            console.log(data.error);
+            return;
+        }
+
+        const route = data.route;
+
+        // Remove old route
+        if (routeLine) map.removeLayer(routeLine);
+
+        // Draw new route
+        routeLine = L.polyline(route, { color: 'blue', weight: 5 }).addTo(map);
+
+        // 🚑 Move ambulance (REAL POSITION)
+        if (!ambulanceMarker) {
+            ambulanceMarker = L.marker([lat, lon], { icon: ambulanceIcon }).addTo(map);
+        } else {
+            ambulanceMarker.setLatLng([lat, lon]);
+        }
+
+        // 🏥 Hospital marker
+        const h = data.hospital;
+
+        if (hospitalMarker) map.removeLayer(hospitalMarker);
+
+        hospitalMarker = L.marker([h.lat, h.lon])
+            .addTo(map)
+            .bindPopup(`
+                🏥 ${h.name}<br>
+                🛏 Beds: ${h.beds}<br>
+                ⏱ ETA: ${data.eta_minutes} mins<br>
+                🚦 Live traffic optimized
+            `);
+
+    });
+}
+
+// 📍 LIVE TRACKING (KEY PART)
+navigator.geolocation.watchPosition(
+    (position) => {
+        const lat = position.coords.latitude;
+        const lon = position.coords.longitude;
+
+        console.log("Live location:", lat, lon);
+
+        updateRoute(lat, lon);
+
+    },
+    (error) => {
+        alert("Enable location for live tracking!");
+    },
+    {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 5000
+    }
+);
+</script>
+
+</body>
+</html>
